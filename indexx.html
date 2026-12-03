@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Movie Theater Ticket Queue</title>
+<style>
+* { box-sizing: border-box; }
+body { margin:0; padding:28px 16px; min-height:100vh; background:#1c1930; color:#f8f7fc; font-family:Arial,sans-serif; }
+main { max-width:820px; margin:auto; }
+header { text-align:center; margin-bottom:22px; }
+header .icon { font-size:42px; }
+h1 { margin:8px 0; font-size:clamp(26px,5vw,38px); }
+.subtitle, .footer { color:#c9c5dc; }
+.panel { background:white; color:#252238; border-radius:14px; padding:22px; margin:16px 0; }
+h2 { margin:0 0 15px; font-size:20px; }
+.add-row { display:flex; gap:10px; }
+input { flex:1; min-width:0; padding:13px; border:1px solid #c9c6d7; border-radius:8px; font-size:16px; }
+button { border:0; border-radius:8px; padding:12px 16px; font-size:15px; font-weight:bold; cursor:pointer; }
+button:focus, input:focus { outline:3px solid #b9adff; outline-offset:2px; }
+.primary { background:#5946c8; color:white; }
+.serve { background:#16865d; color:white; width:100%; margin-top:14px; }
+.secondary { background:#eeedf5; color:#332d59; margin-top:12px; }
+button:disabled { opacity:.45; cursor:not-allowed; }
+.stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.stat { background:#f2f0fb; border-radius:10px; padding:15px; }
+.stat strong { display:block; color:#5946c8; font-size:27px; overflow-wrap:anywhere; }
+.stat span { color:#656176; font-size:13px; }
+.queue-list { list-style:none; padding:0; margin:0; }
+.queue-list li { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid #e7e5ef; border-radius:9px; margin:9px 0; }
+.number { width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center; border-radius:50%; background:#eeebff; color:#5946c8; font-weight:bold; }
+.customer { flex:1; overflow-wrap:anywhere; font-weight:bold; }
+.tag { font-size:12px; color:#16865d; background:#e6f6ef; padding:5px 8px; border-radius:20px; }
+.empty { color:#777386; justify-content:center; text-align:center; padding:22px 8px !important; }
+.message { min-height:20px; margin:12px 0 0; color:#5946c8; font-weight:bold; }
+.footer { text-align:center; font-size:13px; margin-top:22px; }
+@media(max-width:520px) { .add-row { flex-direction:column; } .add-row button { width:100%; } .panel { padding:17px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="icon" aria-hidden="true">🎬</div>
+  <h1>Movie Theater Ticket Queue</h1>
+  <p class="subtitle">Manage customers waiting to buy movie tickets</p>
+</header>
+
+<section class="panel">
+  <h2>Add a customer</h2>
+  <div class="add-row">
+    <input id="customer-name" type="text" maxlength="40" placeholder="Enter customer name" aria-label="Customer name">
+    <button class="primary" id="add-button" type="button">Join the Queue</button>
+  </div>
+  <p class="message" id="message" role="status" aria-live="polite"></p>
+</section>
+
+<section class="panel" aria-label="Queue summary">
+  <div class="stats">
+    <div class="stat"><strong id="waiting-count">0</strong><span>Customers waiting</span></div>
+    <div class="stat"><strong id="next-customer">—</strong><span>Next customer</span></div>
+  </div>
+  <button class="serve" id="serve-button" type="button" disabled>Serve Next Customer</button>
+</section>
+
+<section class="panel">
+  <h2>Current waiting line</h2>
+  <ol class="queue-list" id="queue-list">
+    <li class="empty">No customers are waiting. Add the first customer above.</li>
+  </ol>
+  <button class="secondary" id="clear-button" type="button" disabled>Clear Queue</button>
+</section>
+
+<p class="footer">FIFO means First In, First Out: the first customer to join is the first customer served.</p>
+</main>
+
+<script>
+(function () {
+  // Customers are stored in arrival order.
+  const customers = [];
+
+  const nameInput = document.getElementById("customer-name");
+  const addButton = document.getElementById("add-button");
+  const serveButton = document.getElementById("serve-button");
+  const clearButton = document.getElementById("clear-button");
+  const queueList = document.getElementById("queue-list");
+  const waitingCount = document.getElementById("waiting-count");
+  const nextCustomer = document.getElementById("next-customer");
+  const message = document.getElementById("message");
+
+  function updateDisplay() {
+    waitingCount.textContent = String(customers.length);
+    nextCustomer.textContent = customers.length ? customers[0] : "—";
+    serveButton.disabled = customers.length === 0;
+    clearButton.disabled = customers.length === 0;
+
+    // Rebuild the displayed waiting line.
+    queueList.replaceChildren();
+
+    if (customers.length === 0) {
+      const emptyItem = document.createElement("li");
+      emptyItem.className = "empty";
+      emptyItem.textContent = "No customers are waiting. Add the first customer above.";
+      queueList.appendChild(emptyItem);
+      return;
+    }
+
+    for (let i = 0; i < customers.length; i++) {
+      const item = document.createElement("li");
+      const number = document.createElement("span");
+      const name = document.createElement("span");
+
+      number.className = "number";
+      number.textContent = String(i + 1);
+      name.className = "customer";
+      name.textContent = customers[i];
+      item.appendChild(number);
+      item.appendChild(name);
+
+      if (i === 0) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "Next";
+        item.appendChild(tag);
+      }
+      queueList.appendChild(item);
+    }
+  }
+
+  // Add a customer to the back of the queue.
+  function addCustomer() {
+    const name = nameInput.value.trim();
+
+    if (!name) {
+      message.textContent = "Please enter a customer name first.";
+      nameInput.focus();
+      return;
+    }
+
+    customers.push(name);
+    message.textContent = name + " joined the queue.";
+    nameInput.value = "";
+    updateDisplay();
+    nameInput.focus();
+  }
+
+  // Serve the first customer in the queue.
+  function serveCustomer() {
+    if (customers.length === 0) return;
+
+    const served = customers.shift();
+    message.textContent = served + " has been served.";
+    updateDisplay();
+  }
+
+  addButton.addEventListener("click", addCustomer);
+  nameInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addCustomer();
+    }
+  });
+  serveButton.addEventListener("click", serveCustomer);
+
+  clearButton.addEventListener("click", function () {
+    customers.length = 0;
+    message.textContent = "The queue has been cleared.";
+    updateDisplay();
+  });
+
+  updateDisplay();
+})();
+</script>
+</body>
+</html>
